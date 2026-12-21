@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import clsx from "clsx";
-import { AlertTriangle, ArrowLeft, Building2, Mail, Package, Phone, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Boxes, Building2, Mail, Package, Phone, Plus, QrCode, RefreshCw, UserPlus, Users } from "lucide-react";
 import { Button, Card, IconTile } from "../components/ui";
 import {
   EmptyState,
@@ -16,14 +16,20 @@ import {
   When,
 } from "../components/list";
 import { LabelBreakdown } from "../components/LabelBreakdown";
-import type { ApiError } from "../lib/api";
-import { useAuth } from "../lib/auth";
-import { PRODUCT_STATUSES, copyRate, getCompany, listCompanyProducts, type Company, type ProductStatus } from "../lib/companies";
+import { MissingEndpointNotice } from "../components/MissingEndpoint";
+import { AddBatchModal } from "../components/onboarding/AddBatchModal";
+import { AddCustomerUserModal } from "../components/onboarding/AddCustomerUserModal";
+import { AddProductModal } from "../components/onboarding/AddProductModal";
+import { isMissingEndpoint, type ApiError } from "../lib/api";
+import { canManage, useAuth } from "../lib/auth";
+import { CUSTOMER_ROLES, listCustomerUsers, type CustomerUser } from "../lib/catalog";
+import { PRODUCT_STATUSES, copyRate, getCompany, listCompanyProducts, type Company, type CompanyProduct, type ProductStatus } from "../lib/companies";
 import { formatIso, formatNumber, formatRatio } from "../lib/format";
 import { toApiError, useDebounced, usePagedList, useSlowHint } from "../lib/usePagedList";
 
 const PAGE_SIZE = 20;
 const PRODUCT_COLUMNS = ["Product", "Status", "Batches", "Labels issued", "Verified genuine", "Possible copies", "Copy rate", "Total scans", "Last scan"];
+const ACTION_COLUMN = "Actions";
 
 function Stat({ label, value, tone, hint }: { label: string; value: ReactNode; tone?: "danger"; hint?: string }) {
   return (
@@ -35,7 +41,7 @@ function Stat({ label, value, tone, hint }: { label: string; value: ReactNode; t
   );
 }
 
-function CompanyHeader({ company }: { company: Company }) {
+function CompanyHeader({ company, manage, onInvite }: { company: Company; manage: boolean; onInvite: () => void }) {
   const l = company.labels;
   return (
     <>
@@ -68,6 +74,21 @@ function CompanyHeader({ company }: { company: Company }) {
               </span>
             </div>
           </div>
+          {manage && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={onInvite}>
+                <UserPlus className="h-3.5 w-3.5" /> Invite user
+              </Button>
+              {company.status === "ACTIVE" && (
+                <Link
+                  to={`/qr-codes?brand=${encodeURIComponent(company.brand_id)}`}
+                  className="inline-flex items-center gap-2 rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark"
+                >
+                  <QrCode className="h-3.5 w-3.5" /> Generate QR codes
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       </Card>
 
@@ -101,8 +122,12 @@ function CompanyHeader({ company }: { company: Company }) {
   );
 }
 
-function ProductsCard({ brandId }: { brandId: string }) {
+function ProductsCard({ brandId, company, manage }: { brandId: string; company: Company | null; manage: boolean }) {
   const { authFetch } = useAuth();
+  const [adding, setAdding] = useState(false);
+  const [batchFor, setBatchFor] = useState<CompanyProduct | null>(null);
+  const columns = manage ? [...PRODUCT_COLUMNS, ACTION_COLUMN] : PRODUCT_COLUMNS;
+  const canGenerate = company?.status === "ACTIVE";
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<ProductStatus | "">("");
   const q = useDebounced(search.trim());
@@ -124,6 +149,11 @@ function ProductsCard({ brandId }: { brandId: string }) {
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <SearchBox value={search} onChange={setSearch} placeholder="Search product name or SKU..." />
           <FilterSelect label="Status" value={status} options={PRODUCT_STATUSES} onChange={setStatus} />
+          {manage && (
+            <Button variant="brand" size="sm" disabled={!company} onClick={() => setAdding(true)}>
+              <Plus className="h-3.5 w-3.5" /> Add product
+            </Button>
+          )}
         </div>
       </div>
 
@@ -135,9 +165,9 @@ function ProductsCard({ brandId }: { brandId: string }) {
 
       <div className="mt-4 overflow-x-auto">
         <table className="w-full whitespace-nowrap text-left text-[13px]">
-          <TableHead columns={PRODUCT_COLUMNS} />
+          <TableHead columns={columns} />
           <tbody>
-            {loading && <SkeletonRows rows={3} cols={PRODUCT_COLUMNS.length} />}
+            {loading && <SkeletonRows rows={3} cols={columns.length} />}
             {!loading &&
               items.map((p) => (
                 <tr key={p.product_id} className="border-b border-border last:border-0">
@@ -185,8 +215,25 @@ function ProductsCard({ brandId }: { brandId: string }) {
                   <td className="px-3 py-3 tabular-nums text-text">{formatRatio(copyRate(p.labels))}</td>
                   <td className="px-3 py-3 tabular-nums text-text">{formatNumber(p.labels.total_scans)}</td>
                   <td className="px-3 py-3 text-text">
-                      <When iso={p.labels.last_scanned_at} />
+                    <When iso={p.labels.last_scanned_at} />
+                  </td>
+                  {manage && (
+                    <td className="px-3 py-3">
+                      <div className="flex w-[124px] flex-col gap-1.5">
+                        <Button variant="outline" size="sm" onClick={() => setBatchFor(p)} title="Add a manufacturing batch of this product">
+                          <Boxes className="h-3.5 w-3.5" /> Add batch
+                        </Button>
+                        {canGenerate && p.status === "ACTIVE" && (
+                          <Link
+                            to={`/qr-codes?brand=${encodeURIComponent(brandId)}&product=${encodeURIComponent(p.product_id)}`}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-brand/30 bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-dark hover:border-brand"
+                          >
+                            <QrCode className="h-3.5 w-3.5" /> Generate QR
+                          </Link>
+                        )}
+                      </div>
                     </td>
+                  )}
                 </tr>
               ))}
           </tbody>
@@ -200,17 +247,113 @@ function ProductsCard({ brandId }: { brandId: string }) {
       </div>
 
       <LoadMore show={hasMore && !loading} loading={loadingMore} onClick={loadMore} />
+
+      {adding && company && (
+        <AddProductModal
+          brand={company}
+          onClose={() => setAdding(false)}
+          onCreated={() => {
+            setAdding(false);
+            reload();
+          }}
+        />
+      )}
+      {batchFor && (
+        <AddBatchModal
+          brandId={brandId}
+          product={batchFor}
+          onClose={() => setBatchFor(null)}
+          onCreated={() => {
+            setBatchFor(null);
+            reload();
+          }}
+        />
+      )}
+    </Card>
+  );
+}
+
+const roleName = (role: string) => CUSTOMER_ROLES.find((r) => r.value === role)?.label ?? role;
+
+/** The brand's customer portal users (customer_users). */
+function CustomerUsersCard({ brandId, refreshKey }: { brandId: string; refreshKey: number }) {
+  const { authFetch } = useAuth();
+  const [users, setUsers] = useState<CustomerUser[] | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [missing, setMissing] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    setUsers(null);
+    setError(null);
+    listCustomerUsers(authFetch, brandId)
+      .then((page) => current && setUsers(page.items))
+      .catch((e) => {
+        if (!current) return;
+        if (isMissingEndpoint(e)) setMissing(true);
+        else setError(toApiError(e));
+      });
+    return () => {
+      current = false;
+    };
+  }, [authFetch, brandId, refreshKey]);
+
+  return (
+    <Card className="mt-4 p-5">
+      <div className="flex items-center gap-2">
+        <Users className="h-4 w-4 text-text-muted" />
+        <h2 className="text-base font-bold text-text">Customer users</h2>
+      </div>
+      <p className="text-xs text-text-muted">People at this brand who can sign in to the FairScans customer portal</p>
+      <div className="mt-4">
+        {missing ? (
+          <MissingEndpointNotice endpoint="GET /admin/companies/{brand_id}/users" what="list a brand's customer users" />
+        ) : error ? (
+          <ErrorNotice error={error} />
+        ) : !users ? (
+          <div className="h-16 animate-pulse rounded-xl bg-surface-muted/40" />
+        ) : users.length === 0 ? (
+          <EmptyState title="No customer users yet" hint="Invite someone from the brand so they can track their labels." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full whitespace-nowrap text-left text-[13px]">
+              <TableHead columns={["Name", "Email", "Role", "Status", "Last sign-in"]} />
+              <tbody>
+                {users.map((u) => (
+                  <tr key={u.customer_user_id} className="border-b border-border last:border-0">
+                    <td className="px-3 py-3">
+                      <p className="font-semibold text-text">{u.full_name}</p>
+                      {u.designation && <p className="text-xs text-text-muted">{u.designation}</p>}
+                    </td>
+                    <td className="px-3 py-3 text-text">{u.email}</td>
+                    <td className="px-3 py-3 text-text">{roleName(u.role)}</td>
+                    <td className="px-3 py-3">
+                      <StatusBadge status={u.status} />
+                    </td>
+                    <td className="px-3 py-3 text-text">
+                      <When iso={u.last_login_at} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </Card>
   );
 }
 
 export function CompanyDetailPage() {
   const { brandId = "" } = useParams();
-  const { authFetch } = useAuth();
+  const { admin, authFetch } = useAuth();
   const [company, setCompany] = useState<Company | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  const [inviting, setInviting] = useState(false);
+  const [usersKey, setUsersKey] = useState(0);
+  const manage = canManage(admin);
   const slow = useSlowHint(loading);
 
   useEffect(() => {
@@ -264,9 +407,21 @@ export function CompanyDetailPage() {
       )}
       {error && !notFound && <ErrorNotice error={error} onRetry={() => setAttempt((a) => a + 1)} />}
 
-      {company && <CompanyHeader company={company} />}
+      {company && <CompanyHeader company={company} manage={manage} onInvite={() => setInviting(true)} />}
       {/* Products load in parallel with the company; hidden if the company itself failed. */}
-      {!error && <ProductsCard key={`${brandId}-${attempt}`} brandId={brandId} />}
+      {!error && <ProductsCard key={`${brandId}-${attempt}`} brandId={brandId} company={company} manage={manage} />}
+      {company && <CustomerUsersCard brandId={brandId} refreshKey={usersKey + attempt} />}
+
+      {inviting && company && (
+        <AddCustomerUserModal
+          brand={company}
+          onClose={() => setInviting(false)}
+          onCreated={() => {
+            setInviting(false);
+            setUsersKey((k) => k + 1);
+          }}
+        />
+      )}
     </>
   );
 }

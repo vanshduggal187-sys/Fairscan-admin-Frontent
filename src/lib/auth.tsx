@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ApiError, apiFetch } from "./api";
+import { ApiError, apiFetch, type ResponseMode } from "./api";
 
 export interface AdminProfile {
   platform_admin_id: string;
@@ -45,7 +45,7 @@ interface AuthContextValue {
   signup: (input: SignupInput) => Promise<AdminProfile>;
   logout: () => Promise<void>;
   /** fetch with the access token, refreshing it when needed. Ends the session on a final 401. */
-  authFetch: <T>(path: string, init?: RequestInit) => Promise<T>;
+  authFetch: <T>(path: string, init?: RequestInit, mode?: ResponseMode) => Promise<T>;
 }
 
 const STORAGE_KEY = "fairscans.admin.session";
@@ -172,7 +172,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [adoptNewerSession, setSession]);
 
   const authFetch = useCallback(
-    async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+    async <T,>(path: string, init: RequestInit = {}, mode: ResponseMode = "json"): Promise<T> => {
       const withToken = (token: string): RequestInit => {
         const headers = new Headers(init.headers);
         headers.set("Authorization", `Bearer ${token}`);
@@ -183,14 +183,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!current) throw new ApiError(401, SESSION_CHANGED, "Your session has ended. Please sign in again.");
       try {
         if (current.accessExpiresAt - REFRESH_EARLY_MS <= Date.now()) current = await refresh();
-        return await apiFetch<T>(path, withToken(current.accessToken));
+        return await apiFetch<T>(path, withToken(current.accessToken), mode);
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 401 || error.code === SESSION_CHANGED) throw error;
       }
       // 401: the access token was rejected. Refresh once and retry; a second 401 ends the session.
       try {
         current = await refresh();
-        return await apiFetch<T>(path, withToken(current.accessToken));
+        return await apiFetch<T>(path, withToken(current.accessToken), mode);
       } catch (error) {
         if (error instanceof ApiError && error.status === 401 && error.code !== SESSION_CHANGED) endSessionIfCurrent(current);
         throw error;
@@ -259,4 +259,11 @@ export function roleLabel(role: string): string {
     .split("_")
     .map((word) => word[0]?.toUpperCase() + word.slice(1))
     .join(" ");
+}
+
+/** Roles the data model allows to onboard customers, create products / batches and generate labels. */
+export const MANAGE_ROLES = ["SUPER_ADMIN", "OPERATIONS"];
+
+export function canManage(admin: AdminProfile | null): boolean {
+  return !!admin && MANAGE_ROLES.includes(admin.role);
 }

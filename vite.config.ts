@@ -25,6 +25,7 @@ function contentSecurityPolicy(apiBaseUrl: string | undefined): Plugin {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // inline: chart and legend style attributes
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data: https:", // product image_url may be any https link
+    "frame-src 'self' blob:", // the QR label PDF preview: a blob: URL made by this page
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

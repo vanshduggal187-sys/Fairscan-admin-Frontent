@@ -37,9 +37,14 @@ environment, then serve `dist/` with a fallback to `index.html`.
 | `/signup` | Create a staff account | `POST /admin/auth/signup` |
 | `/` | Overview dashboard | KPI cards and QR status: totals of every company from `GET /admin/companies`. Scan trend and recent activity: **sample data** (`src/data/dashboard.ts`), no endpoint yet |
 | `/suspicious-reports` | Fraud alerts with status / severity / type filters | `GET /admin/alerts` |
-| `/companies` | Companies: search, status filter, paging, label numbers | `GET /admin/companies` |
-| `/companies/:brandId` | One company: details, label status, its products | `GET /admin/companies/{id}`, `GET /admin/companies/{id}/products` |
-| `/qr-codes`, `/scan-activity`, `/audit-log` | "Coming soon" placeholders | — |
+| `/companies` | Companies: search, status filter, paging, label numbers; **Add brand** | `GET /admin/companies`; *proposed* `POST /admin/companies` |
+| `/companies/:brandId` | One company: details, label status, its products and customer users; **Invite user**, **Add product**, **Add batch**, **Generate QR** | `GET /admin/companies/{id}`, `GET /admin/companies/{id}/products`, `POST .../batches`; *proposed* users and product endpoints |
+| `/qr-codes` | Generate QR labels: brand → product → batch → how many; then **Generate QR codes** (opens the PDF with Print) or **Download QR codes** (saves one PDF). Brands, products and batches are added on the company pages | `GET .../products/{id}/batches`, `POST /admin/code-jobs/view` and `/download`, `GET /admin/code-jobs/{id}` |
+| `/scan-activity`, `/audit-log` | "Coming soon" placeholders | — |
+
+Only Super Admin and Operations admins see the add and generate buttons; other roles get a read-only view.
+Endpoints marked *proposed* are not in the backend yet: the screens are built against
+[docs/admin-api-contract.md](docs/admin-api-contract.md) and say which endpoint is missing until it is deployed.
 
 Sessions: the access token is refreshed automatically (`POST /admin/auth/refresh`) before it
 expires and once after a 401. Sign out calls `POST /admin/auth/logout`. Sessions are kept in

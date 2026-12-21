@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import clsx from "clsx";
-import { RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { Button, Card } from "../components/ui";
 import {
   EmptyState,
@@ -15,8 +15,9 @@ import {
   TableHead,
   When,
 } from "../components/list";
+import { AddBrandModal } from "../components/onboarding/AddBrandModal";
 import { PageHeader } from "../layouts/AdminLayout";
-import { useAuth } from "../lib/auth";
+import { canManage, useAuth } from "../lib/auth";
 import { COMPANY_STATUSES, copyRate, listCompanies, type CompanyStatus } from "../lib/companies";
 import { formatNumber, formatRatio } from "../lib/format";
 import { useDebounced, usePagedList, useSlowHint } from "../lib/usePagedList";
@@ -25,8 +26,9 @@ const PAGE_SIZE = 20;
 const COLUMNS = ["Company", "Status", "Products", "Labels issued", "Verified genuine", "Not yet verified", "Possible copies", "Copy rate", "Total scans", "Last scan"];
 
 export function CompaniesPage() {
-  const { authFetch } = useAuth();
+  const { admin, authFetch } = useAuth();
   const navigate = useNavigate();
+  const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<CompanyStatus | "">("");
   const q = useDebounced(search.trim());
@@ -46,12 +48,28 @@ export function CompaniesPage() {
         title="Companies"
         description="Brands on FairScans with their products and QR label numbers."
         actions={
-          <Button variant="outline" onClick={reload} disabled={loading}>
-            <RefreshCw className={clsx("h-4 w-4", loading && "animate-spin")} />
-            Refresh
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={reload} disabled={loading}>
+              <RefreshCw className={clsx("h-4 w-4", loading && "animate-spin")} />
+              Refresh
+            </Button>
+            {canManage(admin) && (
+              <Button variant="brand" onClick={() => setAdding(true)}>
+                <Plus className="h-4 w-4" /> Add brand
+              </Button>
+            )}
+          </div>
         }
       />
+      {adding && (
+        <AddBrandModal
+          onClose={() => setAdding(false)}
+          onCreated={(company) => {
+            setAdding(false);
+            navigate(`/companies/${company.brand_id}`);
+          }}
+        />
+      )}
 
       <Card className="p-5">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { Activity, FileText, QrCode } from "lucide-react";
+import { Activity, FileText } from "lucide-react";
 import { AdminLayout } from "./layouts/AdminLayout";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { CompaniesPage } from "./pages/CompaniesPage";
@@ -8,6 +8,7 @@ import { CompanyDetailPage } from "./pages/CompanyDetailPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { QrCodesPage } from "./pages/QrCodesPage";
 import { SignupPage } from "./pages/SignupPage";
 import { SuspiciousReportsPage } from "./pages/SuspiciousReportsPage";
 
@@ -47,10 +48,7 @@ export default function App() {
             <Route index element={<DashboardPage />} />
             <Route path="companies" element={<CompaniesPage />} />
             <Route path="companies/:brandId" element={<CompanyDetailPage />} />
-            <Route
-              path="qr-codes"
-              element={<PlaceholderPage eyebrow="Labels" title="QR Codes" description="Generate, download and revoke QR label batches." icon={QrCode} />}
-            />
+            <Route path="qr-codes" element={<QrCodesPage />} />
             <Route
               path="scan-activity"
               element={<PlaceholderPage eyebrow="Verification" title="Scan Activity" description="Every product verification scan across the platform." icon={Activity} />}

@@ -1,4 +1,13 @@
-import { useId, useState, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  useId,
+  useState,
+  type ButtonHTMLAttributes,
+  type HTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
 import clsx from "clsx";
 import { Eye, EyeOff } from "lucide-react";
 
@@ -147,5 +156,94 @@ export function PasswordField(props: Omit<TextFieldProps, "type" | "trailing">) 
         </button>
       }
     />
+  );
+}
+
+/* ---------- Select, text area, checkbox ---------- */
+
+interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
+  label: string;
+  error?: string | null;
+  hint?: string;
+  children: ReactNode;
+}
+
+export function SelectField({ label, error, hint, id, className, children, ...props }: SelectFieldProps) {
+  const autoId = useId();
+  const selectId = id ?? autoId;
+  return (
+    <div>
+      <label htmlFor={selectId} className="mb-1.5 block text-sm font-medium text-text">
+        {label}
+      </label>
+      <select
+        id={selectId}
+        aria-invalid={!!error}
+        className={clsx(
+          "w-full rounded-xl border bg-surface px-3 py-2.5 text-sm text-text focus:outline-none focus:ring-2 disabled:bg-surface-muted disabled:text-text-muted",
+          error ? "border-danger focus:ring-danger/20" : "border-border focus:border-brand focus:ring-brand/20",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </select>
+      {(error || hint) && <p className={clsx("mt-1.5 text-xs", error ? "text-danger" : "text-text-muted")}>{error || hint}</p>}
+    </div>
+  );
+}
+
+interface TextAreaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  label: string;
+  error?: string | null;
+  hint?: string;
+}
+
+export function TextAreaField({ label, error, hint, id, className, ...props }: TextAreaFieldProps) {
+  const autoId = useId();
+  const areaId = id ?? autoId;
+  return (
+    <div>
+      <label htmlFor={areaId} className="mb-1.5 block text-sm font-medium text-text">
+        {label}
+      </label>
+      <textarea
+        id={areaId}
+        aria-invalid={!!error}
+        rows={3}
+        className={clsx(
+          "w-full rounded-xl border bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-text-soft focus:outline-none focus:ring-2",
+          error ? "border-danger focus:ring-danger/20" : "border-border focus:border-brand focus:ring-brand/20",
+          className,
+        )}
+        {...props}
+      />
+      {(error || hint) && <p className={clsx("mt-1.5 text-xs", error ? "text-danger" : "text-text-muted")}>{error || hint}</p>}
+    </div>
+  );
+}
+
+export function CheckboxField({ label, hint, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { label: string; hint?: string }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3 text-sm">
+      <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-border accent-brand" {...props} />
+      <span>
+        <span className="font-medium text-text">{label}</span>
+        {hint && <span className="block text-xs text-text-muted">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** Small section heading inside a form. */
+export function FormSection({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <fieldset className="space-y-4">
+      <legend className="mb-1">
+        <span className="block text-sm font-bold text-text">{title}</span>
+        {hint && <span className="block text-xs text-text-muted">{hint}</span>}
+      </legend>
+      {children}
+    </fieldset>
   );
 }

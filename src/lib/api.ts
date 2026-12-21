@@ -11,12 +11,15 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly fields: FieldError[];
+  /** Seconds from the Retry-After header (503 SERVICE_BUSY / SERVICE_UNAVAILABLE), if sent. */
+  readonly retryAfter: number | null;
 
-  constructor(status: number, code: string, message: string, fields: FieldError[] = []) {
+  constructor(status: number, code: string, message: string, fields: FieldError[] = [], retryAfter: number | null = null) {
     super(message);
     this.status = status;
     this.code = code;
     this.fields = fields;
+    this.retryAfter = retryAfter;
   }
 
   /** The message for one form field, if the server rejected it. */
@@ -39,9 +42,19 @@ export function queryString(params: Record<string, string | number | undefined |
   return text ? `?${text}` : "";
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** A file the API answered with (e.g. the QR label PDF), plus the response headers. */
+export interface DownloadedFile {
+  blob: Blob;
+  filename: string;
+  headers: Headers;
+}
+
+/** "json" (default): parse the body. "file": return it as a DownloadedFile. */
+export type ResponseMode = "json" | "file";
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}, mode: ResponseMode = "json"): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set("Accept", "application/json");
+  if (!headers.has("Accept")) headers.set("Accept", mode === "file" ? "application/pdf, application/json" : "application/json");
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
 
   const isRead = !init.method || init.method.toUpperCase() === "GET";
@@ -60,15 +73,23 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   if (response.status === 204) return undefined as T;
 
+  if (mode === "file" && response.ok) {
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const filename = /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? "download";
+    return { blob: await response.blob(), filename, headers: response.headers } as T;
+  }
+
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const error = body?.error;
+    const retryAfter = Number(response.headers.get("Retry-After"));
+    const wait = retryAfter > 0 ? Math.ceil(retryAfter) : null;
     if (!error) {
       // Not the FairScan API's own error format: a proxy, gateway or dev server answered
       // for it (e.g. the backend is not running).
-      throw new ApiError(response.status, "UPSTREAM_ERROR", UNREACHABLE_MESSAGE);
+      throw new ApiError(response.status, "UPSTREAM_ERROR", UNREACHABLE_MESSAGE, [], wait);
     }
-    throw new ApiError(response.status, error.code ?? "HTTP_ERROR", error.message ?? UNREACHABLE_MESSAGE, error.fields ?? []);
+    throw new ApiError(response.status, error.code ?? "HTTP_ERROR", error.message ?? UNREACHABLE_MESSAGE, error.fields ?? [], wait);
   }
   if (body === null) {
     // A success status without JSON, e.g. a static host answering an /api path with index.html
@@ -76,4 +97,25 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw new ApiError(response.status, "UPSTREAM_ERROR", UNREACHABLE_MESSAGE);
   }
   return body as T;
+}
+
+/**
+ * True when the backend has no such route yet: FastAPI answers 404 NOT_FOUND for an unknown path
+ * and 405 METHOD_NOT_ALLOWED when the path exists for another method (GET /admin/companies, but
+ * no POST yet). Screens use it to say which endpoint is missing instead of a generic error.
+ */
+export function isMissingEndpoint(error: unknown): boolean {
+  return error instanceof ApiError && ((error.status === 404 && error.code === "NOT_FOUND") || error.status === 405);
+}
+
+/** Saves a downloaded file through the browser. */
+export function saveFile({ blob, filename }: DownloadedFile) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
