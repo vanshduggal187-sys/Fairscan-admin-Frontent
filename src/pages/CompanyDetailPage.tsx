@@ -7,7 +7,6 @@ import {
   EmptyState,
   ErrorNotice,
   FilterSelect,
-  LoadMore,
   SearchBox,
   SkeletonRows,
   SlowServerHint,
@@ -25,10 +24,10 @@ import { canManage, useAuth } from "../lib/auth";
 import { CUSTOMER_ROLES, listCustomerUsers, type CustomerUser } from "../lib/catalog";
 import { PRODUCT_STATUSES, copyRate, getCompany, listCompanyProducts, type Company, type CompanyProduct, type ProductStatus } from "../lib/companies";
 import { formatIso, formatNumber, formatRatio } from "../lib/format";
-import { toApiError, useDebounced, usePagedList, useSlowHint } from "../lib/usePagedList";
+import { PAGE_SIZE, toApiError, useDebounced, usePagedList, useSlowHint } from "../lib/usePagedList";
+import { Pagination } from "../components/Pagination";
 
-const PAGE_SIZE = 20;
-const PRODUCT_COLUMNS = ["Product", "Status", "Batches", "Labels issued", "Verified genuine", "Possible copies", "Copy rate", "Total scans", "Last scan"];
+const PRODUCT_COLUMNS = ["Product", "Batches", "Labels issued", "Verified genuine", "Possible copies (copy rate)", "Scans (last scan)"];
 const ACTION_COLUMN = "Actions";
 
 function Stat({ label, value, tone, hint }: { label: string; value: ReactNode; tone?: "danger"; hint?: string }) {
@@ -136,7 +135,7 @@ function ProductsCard({ brandId, company, manage }: { brandId: string; company: 
     (cursor: string | null) => listCompanyProducts(authFetch, brandId, { q, status, limit: PAGE_SIZE, cursor }),
     [authFetch, brandId, q, status],
   );
-  const { items, loading, loadingMore, error, hasMore, loadMore, reload } = usePagedList(fetchPage);
+  const { items, loading, error, page, hasPrev, hasNext, next, prev, reload, retry } = usePagedList(fetchPage);
   const filtered = q !== "" || status !== "";
 
   return (
@@ -159,66 +158,68 @@ function ProductsCard({ brandId, company, manage }: { brandId: string; company: 
 
       {error && (
         <div className="mt-4">
-          <ErrorNotice error={error} onRetry={reload} />
+          <ErrorNotice error={error} onRetry={retry} />
         </div>
       )}
 
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full whitespace-nowrap text-left text-[13px]">
+      <div className="mt-4">
+        <table className="table-cards-xl w-full text-left text-[13px]">
           <TableHead columns={columns} />
           <tbody>
             {loading && <SkeletonRows rows={3} cols={columns.length} />}
             {!loading &&
               items.map((p) => (
                 <tr key={p.product_id} className="border-b border-border last:border-0">
-                  <td className="px-3 py-3">
-                    <div className="flex items-center gap-3">
+                  <td data-label="Product" className="px-2.5 py-3">
+                    <div className="flex items-start gap-3">
                       {p.image_url ? (
-                        <img src={p.image_url} alt="" className="h-9 w-9 rounded-lg border border-border object-cover" loading="lazy" />
+                        <img src={p.image_url} alt="" className="h-9 w-9 shrink-0 rounded-lg border border-border object-cover" loading="lazy" />
                       ) : (
-                        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface-muted text-text-soft" aria-hidden>
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-text-soft" aria-hidden>
                           <Package className="h-4 w-4" />
                         </span>
                       )}
-                      <div>
+                      <div className="min-w-0">
                         <p className="font-semibold text-text">{p.name}</p>
-                        <p className="text-xs text-text-muted">
-                          SKU {p.sku}
-                          {p.category && ` · ${p.category}`}
+                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted">
+                          <span>
+                            SKU {p.sku}
+                            {p.category && ` · ${p.category}`}
+                          </span>
+                          <StatusBadge status={p.status} />
                         </p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-3 py-3">
-                    <StatusBadge status={p.status} />
-                  </td>
-                  <td className="px-3 py-3 text-text">
+                  <td data-label="Batches" className="px-2.5 py-3 text-text">
                     <span className="tabular-nums">
                       {p.batches.active} <span className="text-text-muted">/ {p.batches.total} active</span>
                     </span>
                     {p.batches.recalled > 0 && (
-                      <span className="ml-2 inline-flex items-center gap-1 rounded-md bg-warning-bg px-2 py-0.5 text-xs font-semibold text-warning">
+                      <span className="mt-1 flex w-fit items-center gap-1 rounded-md bg-warning-bg px-2 py-0.5 text-xs font-semibold text-warning">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         {p.batches.recalled} recalled
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-3 tabular-nums text-text">{formatNumber(p.labels.issued)}</td>
-                  <td className="px-3 py-3 tabular-nums text-text">{formatNumber(p.labels.verified)}</td>
-                  <td className="px-3 py-3 tabular-nums">
+                  <td data-label="Labels issued" className="px-2.5 py-3 tabular-nums text-text">{formatNumber(p.labels.issued)}</td>
+                  <td data-label="Verified genuine" className="px-2.5 py-3 tabular-nums text-text">{formatNumber(p.labels.verified)}</td>
+                  <td data-label="Possible copies" className="px-2.5 py-3 tabular-nums">
                     {p.labels.scanned_more_than_once > 0 ? (
                       <span className="rounded-md bg-danger-bg px-2 py-0.5 font-semibold text-danger">{formatNumber(p.labels.scanned_more_than_once)}</span>
                     ) : (
                       <span className="text-text-muted">0</span>
                     )}
+                    <span className="ml-1.5 text-xs text-text-muted">({formatRatio(copyRate(p.labels))})</span>
                   </td>
-                  <td className="px-3 py-3 tabular-nums text-text">{formatRatio(copyRate(p.labels))}</td>
-                  <td className="px-3 py-3 tabular-nums text-text">{formatNumber(p.labels.total_scans)}</td>
-                  <td className="px-3 py-3 text-text">
-                    <When iso={p.labels.last_scanned_at} />
+                  <td data-label="Scans" className="px-2.5 py-3 tabular-nums text-text">
+                    {formatNumber(p.labels.total_scans)}
+                    <span className="block text-xs text-text-muted">
+                      <When iso={p.labels.last_scanned_at} />
+                    </span>
                   </td>
                   {manage && (
-                    <td className="px-3 py-3">
+                    <td data-label="" className="px-2.5 py-3">
                       <div className="flex w-[124px] flex-col gap-1.5">
                         <Button variant="outline" size="sm" onClick={() => setBatchFor(p)} title="Add a manufacturing batch of this product">
                           <Boxes className="h-3.5 w-3.5" /> Add batch
@@ -246,7 +247,7 @@ function ProductsCard({ brandId, company, manage }: { brandId: string; company: 
         )}
       </div>
 
-      <LoadMore show={hasMore && !loading} loading={loadingMore} onClick={loadMore} />
+      <Pagination page={page} pageSize={PAGE_SIZE} count={items.length} hasPrev={hasPrev} hasNext={hasNext} loading={loading} onPrev={prev} onNext={next} noun="products" />
 
       {adding && company && (
         <AddProductModal
@@ -278,25 +279,14 @@ const roleName = (role: string) => CUSTOMER_ROLES.find((r) => r.value === role)?
 /** The brand's customer portal users (customer_users). */
 function CustomerUsersCard({ brandId, refreshKey }: { brandId: string; refreshKey: number }) {
   const { authFetch } = useAuth();
-  const [users, setUsers] = useState<CustomerUser[] | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
-  const [missing, setMissing] = useState(false);
-
-  useEffect(() => {
-    let current = true;
-    setUsers(null);
-    setError(null);
-    listCustomerUsers(authFetch, brandId)
-      .then((page) => current && setUsers(page.items))
-      .catch((e) => {
-        if (!current) return;
-        if (isMissingEndpoint(e)) setMissing(true);
-        else setError(toApiError(e));
-      });
-    return () => {
-      current = false;
-    };
-  }, [authFetch, brandId, refreshKey]);
+  const fetchPage = useCallback(
+    (cursor: string | null) => listCustomerUsers(authFetch, brandId, cursor, PAGE_SIZE),
+    // refreshKey: a new invite reloads page 1
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [authFetch, brandId, refreshKey],
+  );
+  const { items: users, loading, error, page, hasPrev, hasNext, next, prev, retry } = usePagedList<CustomerUser>(fetchPage);
+  const missing = isMissingEndpoint(error);
 
   return (
     <Card className="mt-4 p-5">
@@ -309,28 +299,28 @@ function CustomerUsersCard({ brandId, refreshKey }: { brandId: string; refreshKe
         {missing ? (
           <MissingEndpointNotice endpoint="GET /admin/companies/{brand_id}/users" what="list a brand's customer users" />
         ) : error ? (
-          <ErrorNotice error={error} />
-        ) : !users ? (
+          <ErrorNotice error={error} onRetry={retry} />
+        ) : loading ? (
           <div className="h-16 animate-pulse rounded-xl bg-surface-muted/40" />
         ) : users.length === 0 ? (
           <EmptyState title="No customer users yet" hint="Invite someone from the brand so they can track their labels." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full whitespace-nowrap text-left text-[13px]">
+          <div>
+            <table className="table-cards w-full text-left text-[13px]">
               <TableHead columns={["Name", "Email", "Role", "Status", "Last sign-in"]} />
               <tbody>
                 {users.map((u) => (
                   <tr key={u.customer_user_id} className="border-b border-border last:border-0">
-                    <td className="px-3 py-3">
+                    <td data-label="Name" className="px-2.5 py-3">
                       <p className="font-semibold text-text">{u.full_name}</p>
                       {u.designation && <p className="text-xs text-text-muted">{u.designation}</p>}
                     </td>
-                    <td className="px-3 py-3 text-text">{u.email}</td>
-                    <td className="px-3 py-3 text-text">{roleName(u.role)}</td>
-                    <td className="px-3 py-3">
+                    <td data-label="Email" className="break-all px-2.5 py-3 text-text">{u.email}</td>
+                    <td data-label="Role" className="px-2.5 py-3 text-text">{roleName(u.role)}</td>
+                    <td data-label="Status" className="px-2.5 py-3">
                       <StatusBadge status={u.status} />
                     </td>
-                    <td className="px-3 py-3 text-text">
+                    <td data-label="Last sign-in" className="px-2.5 py-3 text-text">
                       <When iso={u.last_login_at} />
                     </td>
                   </tr>
@@ -338,6 +328,9 @@ function CustomerUsersCard({ brandId, refreshKey }: { brandId: string; refreshKe
               </tbody>
             </table>
           </div>
+        )}
+        {!missing && !error && (
+          <Pagination page={page} pageSize={PAGE_SIZE} count={users.length} hasPrev={hasPrev} hasNext={hasNext} loading={loading} onPrev={prev} onNext={next} noun="users" />
         )}
       </div>
     </Card>

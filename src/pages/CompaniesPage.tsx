@@ -7,7 +7,6 @@ import {
   EmptyState,
   ErrorNotice,
   FilterSelect,
-  LoadMore,
   SearchBox,
   SkeletonRows,
   SlowServerHint,
@@ -16,14 +15,14 @@ import {
   When,
 } from "../components/list";
 import { AddBrandModal } from "../components/onboarding/AddBrandModal";
+import { Pagination } from "../components/Pagination";
 import { PageHeader } from "../layouts/AdminLayout";
 import { canManage, useAuth } from "../lib/auth";
 import { COMPANY_STATUSES, copyRate, listCompanies, type CompanyStatus } from "../lib/companies";
 import { formatNumber, formatRatio } from "../lib/format";
-import { useDebounced, usePagedList, useSlowHint } from "../lib/usePagedList";
+import { PAGE_SIZE, useDebounced, usePagedList, useSlowHint } from "../lib/usePagedList";
 
-const PAGE_SIZE = 20;
-const COLUMNS = ["Company", "Status", "Products", "Labels issued", "Verified genuine", "Not yet verified", "Possible copies", "Copy rate", "Total scans", "Last scan"];
+const COLUMNS = ["Company", "Products", "Labels issued", "Verified genuine", "Not yet verified", "Possible copies (copy rate)", "Scans (last scan)"];
 
 export function CompaniesPage() {
   const { admin, authFetch } = useAuth();
@@ -37,7 +36,7 @@ export function CompaniesPage() {
     (cursor: string | null) => listCompanies(authFetch, { q, status, limit: PAGE_SIZE, cursor }),
     [authFetch, q, status],
   );
-  const { items, loading, loadingMore, error, hasMore, loadMore, reload } = usePagedList(fetchPage);
+  const { items, loading, error, page, hasPrev, hasNext, next, prev, reload, retry } = usePagedList(fetchPage);
   const slow = useSlowHint(loading);
   const filtered = q !== "" || status !== "";
 
@@ -79,11 +78,11 @@ export function CompaniesPage() {
 
         <div className="mt-4 space-y-3 empty:hidden">
           {loading && <SlowServerHint show={slow} />}
-          {error && <ErrorNotice error={error} onRetry={reload} />}
+          {error && <ErrorNotice error={error} onRetry={retry} />}
         </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full whitespace-nowrap text-left text-[13px]">
+        <div className="mt-4">
+          <table className="table-cards-xl w-full text-left text-[13px]">
             <TableHead columns={COLUMNS} />
             <tbody>
               {loading && <SkeletonRows cols={COLUMNS.length} />}
@@ -96,33 +95,34 @@ export function CompaniesPage() {
                       onClick={() => navigate(`/companies/${c.brand_id}`)}
                       className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-bg"
                     >
-                      <td className="px-3 py-3">
+                      <td data-label="Company" className="px-2.5 py-3">
                         <Link to={`/companies/${c.brand_id}`} className="font-semibold text-text hover:text-brand-dark" onClick={(e) => e.stopPropagation()}>
                           {c.name}
                         </Link>
-                        <p className="text-xs text-text-muted">{c.brand_code}</p>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                          {c.brand_code} <StatusBadge status={c.status} />
+                        </p>
                       </td>
-                      <td className="px-3 py-3">
-                        <StatusBadge status={c.status} />
-                      </td>
-                      <td className="px-3 py-3 tabular-nums text-text">
+                      <td data-label="Products" className="px-2.5 py-3 tabular-nums text-text">
                         {c.products.active} <span className="text-text-muted">/ {c.products.total} active</span>
                       </td>
-                      <td className="px-3 py-3 tabular-nums text-text">{formatNumber(c.labels.issued)}</td>
-                      <td className="px-3 py-3 tabular-nums text-text">{formatNumber(c.labels.verified)}</td>
-                      <td className="px-3 py-3 tabular-nums text-text">{formatNumber(c.labels.unused)}</td>
-                      <td className="px-3 py-3 tabular-nums">
+                      <td data-label="Labels issued" className="px-2.5 py-3 tabular-nums text-text">{formatNumber(c.labels.issued)}</td>
+                      <td data-label="Verified genuine" className="px-2.5 py-3 tabular-nums text-text">{formatNumber(c.labels.verified)}</td>
+                      <td data-label="Not yet verified" className="px-2.5 py-3 tabular-nums text-text">{formatNumber(c.labels.unused)}</td>
+                      <td data-label="Possible copies" className="px-2.5 py-3 tabular-nums">
                         {copies > 0 ? (
                           <span className="rounded-md bg-danger-bg px-2 py-0.5 font-semibold text-danger">{formatNumber(copies)}</span>
                         ) : (
                           <span className="text-text-muted">0</span>
                         )}
+                        <span className="ml-1.5 text-xs text-text-muted">({formatRatio(copyRate(c.labels))})</span>
                       </td>
-                      <td className="px-3 py-3 tabular-nums text-text">{formatRatio(copyRate(c.labels))}</td>
-                      <td className="px-3 py-3 tabular-nums text-text">{formatNumber(c.labels.total_scans)}</td>
-                      <td className="px-3 py-3 text-text">
-                      <When iso={c.labels.last_scanned_at} />
-                    </td>
+                      <td data-label="Scans" className="px-2.5 py-3 tabular-nums text-text">
+                        {formatNumber(c.labels.total_scans)}
+                        <span className="block text-xs text-text-muted">
+                          <When iso={c.labels.last_scanned_at} />
+                        </span>
+                      </td>
                     </tr>
                   );
                 })}
@@ -136,7 +136,7 @@ export function CompaniesPage() {
           )}
         </div>
 
-        <LoadMore show={hasMore && !loading} loading={loadingMore} onClick={loadMore} />
+        <Pagination page={page} pageSize={PAGE_SIZE} count={items.length} hasPrev={hasPrev} hasNext={hasNext} loading={loading} onPrev={prev} onNext={next} noun="companies" />
       </Card>
     </>
   );

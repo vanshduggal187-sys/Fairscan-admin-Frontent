@@ -80,7 +80,7 @@ Returns `201` with:
 
 ### List users
 
-`GET /admin/companies/{brand_id}/users?limit=50&cursor=…`
+`GET /admin/companies/{brand_id}/users?limit=15&cursor=…` (the admin panel shows 15 per page)
 
 Returns `{"items": [CustomerUser], "next_cursor": string | null}`.
 

@@ -338,8 +338,8 @@ function RecentActivityCard() {
         </Link>
       </div>
 
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full whitespace-nowrap text-left text-[13px]">
+      <div className="mt-4">
+        <table className="table-cards w-full text-left text-[13px]">
           <thead>
             <tr className="bg-surface-muted text-xs font-semibold text-text">
               <th className="rounded-l-lg px-3 py-2.5">#</th>
@@ -356,15 +356,15 @@ function RecentActivityCard() {
               const Icon = kind.icon;
               return (
                 <tr key={row.id} className="border-b border-border last:border-0">
-                  <td className="px-3 py-3 text-text-muted">{index + 1}</td>
-                  <td className="px-3 py-3">
+                  <td data-label="#" className="px-3 py-3 text-text-muted">{index + 1}</td>
+                  <td data-label="Activity" className="px-3 py-3">
                     <span className="flex items-center gap-2.5 font-semibold text-text">
                       <Icon className={clsx("h-[18px] w-[18px]", kind.danger ? "text-danger" : "text-text-muted")} strokeWidth={1.8} />
                       {kind.label}
                     </span>
                   </td>
-                  <td className="px-3 py-3 text-text">{row.company ?? <span className="text-text-soft">—</span>}</td>
-                  <td className="px-3 py-3">
+                  <td data-label="Company" className="px-3 py-3 text-text">{row.company ?? <span className="text-text-soft">—</span>}</td>
+                  <td data-label="Details" className="px-3 py-3">
                     {row.detail.code ? (
                       <span className={clsx("inline-flex rounded-md px-2.5 py-1 text-xs", DETAIL_TONE[row.detail.tone ?? "neutral"])}>
                         Code: {row.detail.code} • {row.detail.text}
@@ -375,13 +375,13 @@ function RecentActivityCard() {
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-3">
+                  <td data-label="User" className="px-3 py-3">
                     <span className="flex items-center gap-2 text-text">
                       <User className="h-4 w-4 text-text-muted" strokeWidth={1.8} />
                       {row.user}
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-text">{formatDateTime(row.at)}</td>
+                  <td data-label="Date & time" className="px-3 py-3 text-text">{formatDateTime(row.at)}</td>
                 </tr>
               );
             })}

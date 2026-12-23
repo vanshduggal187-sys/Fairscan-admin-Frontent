@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { Activity, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
+import { AppCrash, ErrorBoundary } from "./components/ErrorBoundary";
 import { AdminLayout } from "./layouts/AdminLayout";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { CompaniesPage } from "./pages/CompaniesPage";
@@ -9,6 +10,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { QrCodesPage } from "./pages/QrCodesPage";
+import { ScanActivityPage } from "./pages/ScanActivityPage";
 import { SignupPage } from "./pages/SignupPage";
 import { SuspiciousReportsPage } from "./pages/SuspiciousReportsPage";
 
@@ -33,35 +35,34 @@ function NotFound() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/signup" element={<SignupPage />} />
-          <Route
-            element={
-              <RequireAuth>
-                <AdminLayout />
-              </RequireAuth>
-            }
-          >
-            <Route index element={<DashboardPage />} />
-            <Route path="companies" element={<CompaniesPage />} />
-            <Route path="companies/:brandId" element={<CompanyDetailPage />} />
-            <Route path="qr-codes" element={<QrCodesPage />} />
+    <ErrorBoundary fallback={AppCrash}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
             <Route
-              path="scan-activity"
-              element={<PlaceholderPage eyebrow="Verification" title="Scan Activity" description="Every product verification scan across the platform." icon={Activity} />}
-            />
-            <Route path="suspicious-reports" element={<SuspiciousReportsPage />} />
-            <Route
-              path="audit-log"
-              element={<PlaceholderPage eyebrow="Compliance" title="Audit Log" description="Who did what, and when, across the admin panel." icon={FileText} />}
-            />
-            <Route path="*" element={<NotFound />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+              element={
+                <RequireAuth>
+                  <AdminLayout />
+                </RequireAuth>
+              }
+            >
+              <Route index element={<DashboardPage />} />
+              <Route path="companies" element={<CompaniesPage />} />
+              <Route path="companies/:brandId" element={<CompanyDetailPage />} />
+              <Route path="qr-codes" element={<QrCodesPage />} />
+              <Route path="scan-activity" element={<ScanActivityPage />} />
+              <Route path="suspicious-reports" element={<SuspiciousReportsPage />} />
+              <Route
+                path="audit-log"
+                element={<PlaceholderPage eyebrow="Compliance" title="Audit Log" description="Who did what, and when, across the admin panel." icon={FileText} />}
+              />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

@@ -123,17 +123,6 @@ export function SlowServerHint({ show }: { show: boolean }) {
   );
 }
 
-export function LoadMore({ show, loading, onClick }: { show: boolean; loading: boolean; onClick: () => void }) {
-  if (!show) return null;
-  return (
-    <div className="mt-4 flex justify-center">
-      <Button variant="outline" onClick={onClick} disabled={loading}>
-        {loading ? "Loading..." : "Load more"}
-      </Button>
-    </div>
-  );
-}
-
 /** A table cell timestamp: short form, full date and time on hover. */
 export function When({ iso }: { iso: string | null }) {
   if (!iso) return <span className="text-text-soft">—</span>;
@@ -147,7 +136,7 @@ export function TableHead({ columns }: { columns: ReactNode[] }) {
         {columns.map((c, i) => (
           <th
             key={i}
-            className={clsx("whitespace-normal px-3 py-2.5 align-bottom leading-tight", i === 0 && "rounded-l-lg", i === columns.length - 1 && "rounded-r-lg")}
+            className={clsx("px-2.5 py-2.5 align-bottom leading-tight", i === 0 && "rounded-l-lg", i === columns.length - 1 && "rounded-r-lg")}
           >
             {c}
           </th>

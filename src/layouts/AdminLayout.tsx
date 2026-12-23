@@ -17,6 +17,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { ErrorBoundary } from "../components/ErrorBoundary";
 import { Logo, LogoMark } from "../components/ui";
 import { adminDisplayName, adminInitials, roleLabel, useAuth } from "../lib/auth";
 
@@ -219,7 +220,10 @@ export function AdminLayout() {
         </header>
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-7">
-          <Outlet />
+          {/* One page crashing never takes the sidebar with it; moving to another page clears the error. */}
+          <ErrorBoundary resetKeys={[location.pathname]} what="this page">
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
     </div>

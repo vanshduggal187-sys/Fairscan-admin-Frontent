@@ -54,3 +54,94 @@
 .recharts-wrapper:focus {
   outline: none;
 }
+
+/*
+ * Tables never scroll sideways. A table with `table-cards` (below md, 768px) or `table-cards-xl`
+ * (below xl, 1280px, for the wide lists) shows each row as a card instead: every cell on its own
+ * line, labelled from its data-label on the left. A cell with data-label="" (row actions) gets no label.
+ */
+@media (max-width: 767.98px) {
+  .table-cards thead,
+  .table-cards-xl thead {
+    display: none;
+  }
+  .table-cards :is(tbody, tr, td),
+  .table-cards-xl :is(tbody, tr, td) {
+    display: block;
+  }
+  .table-cards tr,
+  .table-cards-xl tr {
+    margin-bottom: 0.625rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.75rem;
+    padding: 0.375rem 0.75rem;
+  }
+  .table-cards td,
+  .table-cards-xl td {
+    position: relative;
+    padding: 0.375rem 0 0.375rem 38%;
+    text-align: left;
+  }
+  .table-cards td::before,
+  .table-cards-xl td::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    top: 0.4rem;
+    width: 34%;
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .table-cards td:not([data-label]),
+  .table-cards-xl td:not([data-label]),
+  .table-cards td[data-label=""],
+  .table-cards-xl td[data-label=""] {
+    padding-left: 0;
+  }
+  .table-cards td[data-label=""]::before,
+  .table-cards-xl td[data-label=""]::before {
+    content: none;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  .table-cards-xl thead {
+    display: none;
+  }
+  .table-cards-xl tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .table-cards-xl :is(tr, td) {
+    display: block;
+  }
+  .table-cards-xl tr {
+    border: 1px solid var(--color-border);
+    border-radius: 0.75rem;
+    padding: 0.375rem 0.875rem;
+  }
+  .table-cards-xl td {
+    position: relative;
+    padding: 0.375rem 0 0.375rem 38%;
+    text-align: left;
+  }
+  .table-cards-xl td::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    top: 0.4rem;
+    width: 34%;
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .table-cards-xl td:not([data-label]),
+  .table-cards-xl td[data-label=""] {
+    padding-left: 0;
+  }
+  .table-cards-xl td[data-label=""]::before {
+    content: none;
+  }
+}

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import clsx from "clsx";
-import { AlertTriangle, Inbox, RefreshCw } from "lucide-react";
-import { Button, Card, Notice } from "../components/ui";
+import { Inbox, RefreshCw } from "lucide-react";
+import { ErrorNotice } from "../components/list";
+import { Pagination } from "../components/Pagination";
+import { Button, Card } from "../components/ui";
 import { PageHeader } from "../layouts/AdminLayout";
-import { ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatDateTime } from "../lib/format";
+import { PAGE_SIZE, usePagedList } from "../lib/usePagedList";
 
 interface AlertItem {
   alert_id: string;
@@ -37,8 +39,6 @@ const TYPES = [
   "RECALLED_BATCH_SCAN",
   "INVALID_CODE_SCAN",
 ] as const;
-
-const PAGE_SIZE = 50;
 
 const humanize = (value: string) =>
   value
@@ -106,14 +106,8 @@ export function SuspiciousReportsPage() {
   const [severity, setSeverity] = useState<(typeof SEVERITIES)[number] | "">("");
   const [alertType, setAlertType] = useState<(typeof TYPES)[number] | "">("");
 
-  const [items, setItems] = useState<AlertItem[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   const load = useCallback(
-    async (after: string | null) => {
+    (after: string | null) => {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
       if (status) params.set("status", status);
       if (severity) params.set("severity", severity);
@@ -123,50 +117,7 @@ export function SuspiciousReportsPage() {
     },
     [authFetch, status, severity, alertType],
   );
-
-  // Every first-page load gets a new number. A response, from the first page or from "Load more",
-  // that arrives after a newer load started belongs to old filters and is ignored.
-  const requestId = useRef(0);
-
-  const reload = useCallback(() => {
-    const id = ++requestId.current;
-    setLoading(true);
-    setLoadingMore(false);
-    setError(null);
-    setItems([]); // never show the previous filters' rows, or keep their cursor, under the new filters
-    setCursor(null);
-    load(null)
-      .then((page) => {
-        if (id !== requestId.current) return;
-        setItems(page.items);
-        setCursor(page.next_cursor);
-      })
-      .catch((e) => id === requestId.current && setError(e instanceof ApiError ? e.message : "Could not load alerts."))
-      .finally(() => id === requestId.current && setLoading(false));
-  }, [load]);
-
-  useEffect(() => {
-    reload();
-    return () => {
-      requestId.current++; // filters changed or the page closed: drop answers still on the way
-    };
-  }, [reload]);
-
-  async function loadMore() {
-    if (!cursor) return;
-    const id = requestId.current;
-    setLoadingMore(true);
-    try {
-      const page = await load(cursor);
-      if (id !== requestId.current) return;
-      setItems((prev) => [...prev, ...page.items]);
-      setCursor(page.next_cursor);
-    } catch (e) {
-      if (id === requestId.current) setError(e instanceof ApiError ? e.message : "Could not load more alerts.");
-    } finally {
-      if (id === requestId.current) setLoadingMore(false);
-    }
-  }
+  const { items, loading, error, page, hasPrev, hasNext, next, prev, reload, retry } = usePagedList(load);
 
   return (
     <>
@@ -190,14 +141,13 @@ export function SuspiciousReportsPage() {
         </div>
 
         {error && (
-          <Notice tone="danger" className="mt-4 flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            {error}
-          </Notice>
+          <div className="mt-4">
+            <ErrorNotice error={error} onRetry={retry} />
+          </div>
         )}
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-sm">
+        <div className="mt-4">
+          <table className="table-cards w-full text-left text-sm">
             <thead>
               <tr className="bg-surface-muted text-xs font-semibold text-text">
                 <th className="rounded-l-lg px-4 py-2.5">Alert</th>
@@ -221,21 +171,21 @@ export function SuspiciousReportsPage() {
               {!loading &&
                 items.map((alert) => (
                   <tr key={alert.alert_id} className="border-b border-border last:border-0">
-                    <td className="px-4 py-3 font-medium text-text">{alert.title}</td>
-                    <td className="px-4 py-3 text-text-muted">{humanize(alert.alert_type)}</td>
-                    <td className="px-4 py-3">
+                    <td data-label="Alert" className="px-4 py-3 font-medium text-text">{alert.title}</td>
+                    <td data-label="Type" className="px-4 py-3 text-text-muted">{humanize(alert.alert_type)}</td>
+                    <td data-label="Severity" className="px-4 py-3">
                       <Badge value={alert.severity} tones={SEVERITY_TONE} />
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Status" className="px-4 py-3">
                       <Badge value={alert.status} tones={STATUS_TONE} />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-text">{formatDateTime(new Date(alert.created_at))}</td>
+                    <td data-label="Raised" className="px-4 py-3 text-text">{formatDateTime(new Date(alert.created_at))}</td>
                   </tr>
                 ))}
             </tbody>
           </table>
 
-          {!loading && !error && items.length === 0 && (
+          {!loading && !error && items.length === 0 && page === 1 && (
             <div className="flex flex-col items-center gap-2 py-14 text-center">
               <Inbox className="h-8 w-8 text-text-soft" strokeWidth={1.5} />
               <p className="text-sm font-semibold text-text">No alerts match these filters</p>
@@ -244,13 +194,7 @@ export function SuspiciousReportsPage() {
           )}
         </div>
 
-        {cursor && !loading && (
-          <div className="mt-4 flex justify-center">
-            <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
-              {loadingMore ? "Loading..." : "Load more"}
-            </Button>
-          </div>
-        )}
+        <Pagination page={page} pageSize={PAGE_SIZE} count={items.length} hasPrev={hasPrev} hasNext={hasNext} loading={loading} onPrev={prev} onNext={next} noun="alerts" />
       </Card>
     </>
   );

@@ -33,3 +33,20 @@ export const formatShortIso = (iso: string) => {
   const d = new Date(iso);
   return d.getFullYear() === new Date().getFullYear() ? dayMonthTime.format(d).replace(/am|pm/, (m) => m.toUpperCase()) : dayMonthYear.format(d);
 };
+
+const ist = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: true,
+});
+
+/** An API timestamp (UTC) in India time: "18 Dec 2026, 01:26:12 AM IST". */
+export const formatIst = (iso: string | null | undefined) => (iso ? `${ist.format(new Date(iso)).replace(/am|pm/, (m) => m.toUpperCase())} IST` : "—");
+
+/** "2026-12-23": today in India time, for date filters. */
+export const todayIst = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());

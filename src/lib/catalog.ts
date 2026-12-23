@@ -91,8 +91,8 @@ export function createCustomerUser(fetcher: Fetcher, brandId: string, user: NewC
 }
 
 /** Proposed: GET /admin/companies/{brand_id}/users?limit&cursor → Page<CustomerUser>. */
-export function listCustomerUsers(fetcher: Fetcher, brandId: string, cursor: string | null = null) {
-  return fetcher<Page<CustomerUser>>(`/admin/companies/${id(brandId)}/users${queryString({ limit: 50, cursor })}`);
+export function listCustomerUsers(fetcher: Fetcher, brandId: string, cursor: string | null = null, limit = 50) {
+  return fetcher<Page<CustomerUser>>(`/admin/companies/${id(brandId)}/users${queryString({ limit, cursor })}`);
 }
 
 /* ---------------- Products — proposed ---------------- */
