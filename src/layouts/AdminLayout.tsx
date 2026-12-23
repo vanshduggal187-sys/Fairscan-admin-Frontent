@@ -14,6 +14,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  UserRound,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -25,6 +26,8 @@ interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
+  /** Shown only to these roles; every role when left out. */
+  roles?: string[];
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -33,10 +36,12 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/qr-codes", label: "QR Codes", icon: QrCode },
   { to: "/scan-activity", label: "Scan Activity", icon: Activity },
   { to: "/suspicious-reports", label: "Suspicious Reports", icon: ShieldAlert },
-  { to: "/audit-log", label: "Audit Log", icon: FileText },
+  { to: "/audit-log", label: "Audit Log", icon: FileText, roles: ["SUPER_ADMIN"] }, // the API answers 403 to every other role
 ];
 
 function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+  const { admin } = useAuth();
+  const items = NAV_ITEMS.filter((item) => !item.roles || (admin && item.roles.includes(admin.role)));
   return (
     <div className="flex h-full flex-col bg-sidebar text-white">
       <div className={clsx("flex h-[88px] items-center", collapsed ? "justify-center px-3" : "px-6")}>
@@ -50,7 +55,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
       </div>
 
       <nav className={clsx("flex-1 space-y-1 overflow-y-auto pt-2", collapsed ? "px-2" : "px-3")} aria-label="Main">
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+        {items.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
@@ -132,6 +137,15 @@ function ProfileMenu() {
               {roleLabel(admin.role)}
             </span>
           </div>
+          <Link
+            to="/profile"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-text hover:bg-surface-muted"
+          >
+            <UserRound className="h-4 w-4 text-text-muted" />
+            My profile
+          </Link>
           <button
             type="button"
             role="menuitem"
@@ -140,7 +154,7 @@ function ProfileMenu() {
               await logout();
               navigate("/login", { replace: true });
             }}
-            className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-danger hover:bg-danger-bg"
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-danger hover:bg-danger-bg"
           >
             <LogOut className="h-4 w-4" />
             Sign out

@@ -39,6 +39,8 @@ export interface SignupInput {
 
 interface AuthContextValue {
   admin: AdminProfile | null;
+  /** When this sign-in ends (ms epoch): refreshing the access token does not extend it. */
+  sessionEndsAt: number | null;
   /** True after the session ended on its own (expired or revoked), until the next login. */
   expired: boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -230,7 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [setSession]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ admin: session?.admin ?? null, expired, login, signup, logout, authFetch }),
+    () => ({ admin: session?.admin ?? null, sessionEndsAt: session?.refreshExpiresAt ?? null, expired, login, signup, logout, authFetch }),
     [session, expired, login, signup, logout, authFetch],
   );
 

@@ -1,8 +1,8 @@
 # Admin API: endpoints the admin panel needs
 
 The admin panel has screens to onboard brands, invite customer users, add products and batches, generate QR labels and
-handle fraud alerts. **Live in the backend:** batches and QR generation (sections 4 and 5). **Proposed, still to build:**
-sections 1 to 3, and changing an alert's status (section 6).
+handle fraud alerts. **Live in the backend:** batches, QR generation and changing an alert's status (sections 4 to 6). **Proposed, still to
+build:** sections 1 to 3. The Audit Log page follows the backend's own Audit Log API document.
 Until those are deployed, the screen that needs one shows which endpoint is missing.
 
 The client code is in `src/lib/catalog.ts`.
@@ -145,7 +145,7 @@ Requests, responses and errors: the same document, "QR code PDFs: view and downl
   again sends the same key, so they can't be made twice.
 - The panel then calls `GET /admin/code-jobs/{X-Job-Id}` to show the serial range.
 
-## 6. Change a suspicious report's status (proposed)
+## 6. Change a suspicious report's status (live)
 
 On the Suspicious Reports page each row has a Status dropdown with **Open**, **Acknowledged** and **Resolved**.
 Choosing one sends this request. Dismissed is no longer offered. Older alerts that are already `DISMISSED` still show
@@ -206,32 +206,32 @@ the old status back.
 | --- | --- | --- |
 | 401 | `INVALID_ACCESS_TOKEN` | No token, or it has expired. The panel refreshes it once and tries again. |
 | 403 | `ROLE_NOT_ALLOWED` | The admin is a `VIEWER`, or is disabled. Only `SUPER_ADMIN`, `OPERATIONS` and `SUPPORT` may change status. |
-| 404 | `ALERT_NOT_FOUND` | No alert has this id. Use this for a malformed id too, not FastAPI's 422. |
-| 422 | `VALIDATION_ERROR` | `status` is missing, isn't one of the three (including `DISMISSED`), or the body has other fields. `fields` names `status`. |
+| 404 | `ALERT_NOT_FOUND` | No alert has this id. |
+| 409 | `OPEN_ALERT_EXISTS` | Reopening an invalid-code alert while a newer open alert for the same device or IP address is collecting its scans. |
+| 422 | `VALIDATION_ERROR` | `status` is missing, isn't one of the three (including `DISMISSED`), the body has other fields, or `alert_id` isn't a UUID. |
 | 429 | `RATE_LIMITED` | The admin rate limit was hit. Send `Retry-After` (seconds). |
 | 503 | `SERVICE_BUSY` / `SERVICE_UNAVAILABLE` | The database is busy or down. Send `Retry-After`. |
 
 `404 ALERT_NOT_FOUND` must not use the code `NOT_FOUND`. The panel reads `404 NOT_FOUND` and `405` as "this endpoint
 isn't deployed yet" and says "The server can't change alert status yet."
 
-### What the backend should do
+### What the backend does
 
-- `UPDATE public.fraud_alerts SET status = :status WHERE alert_id = :alert_id RETURNING ...`. The trigger
-  `trg_fraud_alerts_updated_at` sets `updated_at`. If two admins change the same alert, the last change wins.
-- Write one `audit_logs` row in the same transaction:
+- The backend's `fn_change_alert_status` locks the alert, changes it and writes the audit row in one call. If two
+  admins change the same alert, the last change wins.
+- The audit row:
 
   | Column | Value |
   | --- | --- |
   | `actor_type` | `PLATFORM_ADMIN` |
   | `actor_id` | the admin's id |
   | `brand_id` | the alert's `brand_id` (may be NULL) |
-  | `action` | `ALERT_STATUS_CHANGED` |
-  | `entity_type` | `fraud_alert` |
+  | `action` | `alert.status_change` |
+  | `entity_type` | `fraud_alerts` |
   | `entity_id` | the alert id |
   | `old_values` | `{"status": "OPEN"}` |
   | `new_values` | `{"status": "ACKNOWLEDGED"}` |
   | `ip_address`, `request_id` | from the request |
 
-- CORS already allows `PATCH` (`app/main.py`), so the panel needs no other server change.
 - Optional, not used by the panel yet: an optional `resolution_notes` field (the column exists) could be added later
   for a note on resolving.

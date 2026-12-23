@@ -23,6 +23,7 @@ import { LABEL_STATES } from "../components/LabelBreakdown";
 import { PageHeader } from "../layouts/AdminLayout";
 import { RANGES, RECENT_ACTIVITY, sliceRange, type ActivityKind, type DailyPoint, type RangeDays } from "../data/dashboard";
 import type { ApiError } from "../lib/api";
+import { canReadAuditLog } from "../lib/auditLogs";
 import { useAuth } from "../lib/auth";
 import { listAllCompanies, sumLabels, type Company } from "../lib/companies";
 import { formatCompact, formatDate, formatDateTime, formatDayMonth, formatNumber, formatPercent } from "../lib/format";
@@ -319,6 +320,7 @@ const DETAIL_TONE = {
 } as const;
 
 function RecentActivityCard() {
+  const { admin } = useAuth();
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -333,9 +335,11 @@ function RecentActivityCard() {
             <p className="text-xs text-text-muted">Latest platform events across companies</p>
           </div>
         </div>
-        <Link to="/audit-log" className="flex items-center gap-1 text-sm font-semibold text-brand-dark hover:underline">
-          View All Activity <ArrowRight className="h-4 w-4" />
-        </Link>
+        {canReadAuditLog(admin) && (
+          <Link to="/audit-log" className="flex items-center gap-1 text-sm font-semibold text-brand-dark hover:underline">
+            View All Activity <ArrowRight className="h-4 w-4" />
+          </Link>
+        )}
       </div>
 
       <div className="mt-4">

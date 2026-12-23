@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { FileText } from "lucide-react";
 import { AppCrash, ErrorBoundary } from "./components/ErrorBoundary";
 import { AdminLayout } from "./layouts/AdminLayout";
 import { AuthProvider, useAuth } from "./lib/auth";
+import { AuditLogPage } from "./pages/AuditLogPage";
 import { CompaniesPage } from "./pages/CompaniesPage";
 import { CompanyDetailPage } from "./pages/CompanyDetailPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
-import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { ProfilePage } from "./pages/ProfilePage";
 import { QrCodesPage } from "./pages/QrCodesPage";
 import { ScanActivityPage } from "./pages/ScanActivityPage";
 import { SignupPage } from "./pages/SignupPage";
@@ -54,10 +54,8 @@ export default function App() {
               <Route path="qr-codes" element={<QrCodesPage />} />
               <Route path="scan-activity" element={<ScanActivityPage />} />
               <Route path="suspicious-reports" element={<SuspiciousReportsPage />} />
-              <Route
-                path="audit-log"
-                element={<PlaceholderPage eyebrow="Compliance" title="Audit Log" description="Who did what, and when, across the admin panel." icon={FileText} />}
-              />
+              <Route path="audit-log" element={<AuditLogPage />} />
+              <Route path="profile" element={<ProfilePage />} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>

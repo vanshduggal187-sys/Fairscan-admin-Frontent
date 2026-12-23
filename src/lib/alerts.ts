@@ -2,8 +2,8 @@
  * Fraud alerts (Suspicious Reports screen).
  *
  * GET   /admin/alerts               live
- * PATCH /admin/alerts/{alert_id}    proposed: docs/admin-api-contract.md section 6. Until it is deployed the
- *                                   status dropdown says the server can't change status yet (isMissingEndpoint).
+ * PATCH /admin/alerts/{alert_id}    live: docs/admin-api-contract.md section 6. If a server without it answers
+ *                                   404 NOT_FOUND / 405, the dropdown says it can't change status yet.
  */
 import { ApiError, isMissingEndpoint } from "./api";
 import type { AdminProfile } from "./auth";

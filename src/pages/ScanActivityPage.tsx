@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import clsx from "clsx";
-import { ExternalLink, MapPin, RefreshCw, Smartphone, X } from "lucide-react";
+import { ExternalLink, MapPin, RefreshCw, Smartphone } from "lucide-react";
 import { ErrorBoundary } from "../components/ErrorBoundary";
+import { CompanyFilter, DateFilter, FilterChip, ProductFilter } from "../components/filters";
 import { EmptyState, FilterSelect, SearchBox, SkeletonRows, SlowServerHint, StatusBadge, TableHead, humanize } from "../components/list";
 import { Modal } from "../components/Modal";
 import { Pagination } from "../components/Pagination";
@@ -10,8 +11,7 @@ import { Button, Card, Notice } from "../components/ui";
 import { PageHeader } from "../layouts/AdminLayout";
 import { ApiError, type FieldError } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { listAllCompanies, listCompanyProducts } from "../lib/companies";
-import { formatIst, todayIst } from "../lib/format";
+import { formatIst } from "../lib/format";
 import {
   FILTER_KEYS,
   RESULT_LABEL,
@@ -137,12 +137,9 @@ export function ScanActivityPage() {
         {(chips.length > 0 || anyFilter) && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {chips.map((key) => (
-              <span key={key} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-dark">
-                {FILTER_NAMES[key]}: {names[filters[key]] ?? `${filters[key].slice(0, 8)}…`}
-                <button type="button" aria-label={`Remove ${FILTER_NAMES[key]} filter`} onClick={() => update({ [key]: "" })} className="rounded hover:bg-brand/15">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </span>
+              <FilterChip key={key} label={FILTER_NAMES[key]} onRemove={() => update({ [key]: "" })}>
+                {names[filters[key]] ?? `${filters[key].slice(0, 8)}…`}
+              </FilterChip>
             ))}
             {anyFilter && (
               <button
@@ -199,82 +196,6 @@ export function ScanActivityPage() {
         />
       )}
     </>
-  );
-}
-
-/* ---------- Filters ---------- */
-
-function SelectBox({
-  label,
-  value,
-  options,
-  onChange,
-  loading,
-}: {
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (value: string) => void;
-  loading: boolean;
-}) {
-  const known = !value || options.some((o) => o.value === value);
-  return (
-    <label className="flex items-center gap-2 text-sm">
-      <span className="text-text-muted">{label}</span>
-      <select
-        value={value}
-        disabled={loading}
-        onChange={(e) => onChange(e.target.value)}
-        className="max-w-56 rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:opacity-60"
-      >
-        <option value="">{loading ? "Loading..." : "All"}</option>
-        {!known && !loading && <option value={value}>Selected {label.toLowerCase()}</option>}
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function CompanyFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const { authFetch } = useAuth();
-  const load = useCallback(() => listAllCompanies(authFetch), [authFetch]);
-  const companies = useResource(load);
-  const options = useMemo(() => (companies ?? []).map((c) => ({ value: c.brand_id, label: c.name })), [companies]);
-  return <SelectBox label="Company" value={value} options={options} onChange={onChange} loading={!companies} />;
-}
-
-function ProductFilter({ brandId, value, onChange }: { brandId: string; value: string; onChange: (value: string) => void }) {
-  const { authFetch } = useAuth();
-  const load = useCallback(() => listCompanyProducts(authFetch, brandId, { limit: 100 }), [authFetch, brandId]);
-  const page = useResource(load);
-  const options = useMemo(() => (page?.items ?? []).map((p) => ({ value: p.product_id, label: `${p.name} (${p.sku})` })), [page]);
-  return <SelectBox label="Product" value={value} options={options} onChange={onChange} loading={!page} />;
-}
-
-function DateFilter({ label, value, min, error, onChange }: { label: string; value: string; min?: string; error?: string | null | false; onChange: (v: string) => void }) {
-  return (
-    <label className="flex flex-col text-sm">
-      <span className="flex items-center gap-2">
-        <span className="text-text-muted">{label}</span>
-        <input
-          type="date"
-          value={value}
-          min={min || undefined}
-          max={todayIst()}
-          aria-invalid={!!error}
-          onChange={(e) => onChange(e.target.value)}
-          className={clsx(
-            "rounded-xl border bg-surface px-3 py-1.5 text-sm text-text focus:outline-none focus:ring-2",
-            error ? "border-danger focus:ring-danger/20" : "border-border focus:border-brand focus:ring-brand/20",
-          )}
-        />
-      </span>
-      {error && <span className="mt-1 text-xs text-danger">{error}</span>}
-    </label>
   );
 }
 
