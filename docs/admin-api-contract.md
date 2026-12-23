@@ -1,7 +1,8 @@
-# Admin API: onboarding endpoints the admin panel needs
+# Admin API: endpoints the admin panel needs
 
-The admin panel has screens to onboard brands, invite customer users, add products and batches, and generate QR labels.
-**Live in the backend:** batches and QR generation (sections 4 and 5). **Proposed, still to build:** sections 1 to 3.
+The admin panel has screens to onboard brands, invite customer users, add products and batches, generate QR labels and
+handle fraud alerts. **Live in the backend:** batches and QR generation (sections 4 and 5). **Proposed, still to build:**
+sections 1 to 3, and changing an alert's status (section 6).
 Until those are deployed, the screen that needs one shows which endpoint is missing.
 
 The client code is in `src/lib/catalog.ts`.
@@ -143,3 +144,94 @@ Requests, responses and errors: the same document, "QR code PDFs: view and downl
 - Each click sends a new `Idempotency-Key`. If the answer was lost (network or server fault), asking for the same labels
   again sends the same key, so they can't be made twice.
 - The panel then calls `GET /admin/code-jobs/{X-Job-Id}` to show the serial range.
+
+## 6. Change a suspicious report's status (proposed)
+
+On the Suspicious Reports page each row has a Status dropdown with **Open**, **Acknowledged** and **Resolved**.
+Choosing one sends this request. Dismissed is no longer offered. Older alerts that are already `DISMISSED` still show
+that status, and an admin can move them to one of the three.
+
+The client code is in `src/lib/alerts.ts`.
+
+### Request
+
+`PATCH /api/v1/admin/alerts/{alert_id}`
+
+```http
+PATCH /api/v1/admin/alerts/7c9e6679-7425-40de-944b-e07fc1f90ae7
+Authorization: Bearer <access token>
+Content-Type: application/json
+
+{ "status": "ACKNOWLEDGED" }
+```
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `alert_id` (path) | UUID | `fraud_alerts.alert_id` |
+| `status` (body) | string | Required. One of `OPEN`, `ACKNOWLEDGED`, `RESOLVED` |
+
+Any of the three can follow any other: an admin may reopen a resolved alert. Unknown body fields are rejected
+with 422.
+
+### Response: `200 OK`
+
+The updated alert, in the same shape as one item of `GET /admin/alerts`:
+
+```json
+{
+  "alert_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "alert_type": "DUPLICATE_SCAN",
+  "severity": "MEDIUM",
+  "status": "ACKNOWLEDGED",
+  "title": "Code KGSPICE-2612-0000000083 scanned again (scan #3)",
+  "details": { "scan_count": 3 },
+  "brand_id": "d0c0a000-0000-4000-8000-000000000101",
+  "code_id": "1f0e4c1a-5b7e-4f7e-9a51-3a6a0c2f9b11",
+  "scan_id": 1480,
+  "created_at": "2026-12-18T19:54:35Z",
+  "updated_at": "2026-12-23T10:02:11Z"
+}
+```
+
+- **Same status again:** return `200` with the alert unchanged. Don't change `updated_at` and don't write an
+  audit row.
+- **`Cache-Control: no-store`**, as on `GET /admin/alerts`.
+
+### Errors
+
+The usual envelope: `{"error": {"code", "message", "fields?"}}`. The panel shows `message` under the dropdown and puts
+the old status back.
+
+| Status | `code` | When |
+| --- | --- | --- |
+| 401 | `INVALID_ACCESS_TOKEN` | No token, or it has expired. The panel refreshes it once and tries again. |
+| 403 | `ROLE_NOT_ALLOWED` | The admin is a `VIEWER`, or is disabled. Only `SUPER_ADMIN`, `OPERATIONS` and `SUPPORT` may change status. |
+| 404 | `ALERT_NOT_FOUND` | No alert has this id. Use this for a malformed id too, not FastAPI's 422. |
+| 422 | `VALIDATION_ERROR` | `status` is missing, isn't one of the three (including `DISMISSED`), or the body has other fields. `fields` names `status`. |
+| 429 | `RATE_LIMITED` | The admin rate limit was hit. Send `Retry-After` (seconds). |
+| 503 | `SERVICE_BUSY` / `SERVICE_UNAVAILABLE` | The database is busy or down. Send `Retry-After`. |
+
+`404 ALERT_NOT_FOUND` must not use the code `NOT_FOUND`. The panel reads `404 NOT_FOUND` and `405` as "this endpoint
+isn't deployed yet" and says "The server can't change alert status yet."
+
+### What the backend should do
+
+- `UPDATE public.fraud_alerts SET status = :status WHERE alert_id = :alert_id RETURNING ...`. The trigger
+  `trg_fraud_alerts_updated_at` sets `updated_at`. If two admins change the same alert, the last change wins.
+- Write one `audit_logs` row in the same transaction:
+
+  | Column | Value |
+  | --- | --- |
+  | `actor_type` | `PLATFORM_ADMIN` |
+  | `actor_id` | the admin's id |
+  | `brand_id` | the alert's `brand_id` (may be NULL) |
+  | `action` | `ALERT_STATUS_CHANGED` |
+  | `entity_type` | `fraud_alert` |
+  | `entity_id` | the alert id |
+  | `old_values` | `{"status": "OPEN"}` |
+  | `new_values` | `{"status": "ACKNOWLEDGED"}` |
+  | `ip_address`, `request_id` | from the request |
+
+- CORS already allows `PATCH` (`app/main.py`), so the panel needs no other server change.
+- Optional, not used by the panel yet: an optional `resolution_notes` field (the column exists) could be added later
+  for a note on resolving.

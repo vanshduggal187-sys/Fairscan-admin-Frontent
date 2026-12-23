@@ -1,34 +1,23 @@
 import { useCallback, useState } from "react";
 import clsx from "clsx";
-import { Inbox, RefreshCw } from "lucide-react";
+import { Inbox, Loader2, RefreshCw } from "lucide-react";
 import { ErrorNotice } from "../components/list";
 import { Pagination } from "../components/Pagination";
 import { Button, Card } from "../components/ui";
 import { PageHeader } from "../layouts/AdminLayout";
+import {
+  ALERT_STATUSES,
+  canTriageAlerts,
+  listAlerts,
+  statusChangeError,
+  updateAlertStatus,
+  type AlertItem,
+  type AlertStatus,
+} from "../lib/alerts";
 import { useAuth } from "../lib/auth";
 import { formatDateTime } from "../lib/format";
 import { PAGE_SIZE, usePagedList } from "../lib/usePagedList";
 
-interface AlertItem {
-  alert_id: string;
-  alert_type: string;
-  severity: string;
-  status: string;
-  title: string;
-  details: Record<string, unknown>;
-  brand_id: string | null;
-  code_id: string | null;
-  scan_id: number | null;
-  created_at: string;
-  updated_at: string;
-}
-
-interface AlertListResponse {
-  items: AlertItem[];
-  next_cursor: string | null;
-}
-
-const STATUSES = ["OPEN", "ACKNOWLEDGED", "RESOLVED", "DISMISSED"] as const;
 const SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const;
 const TYPES = [
   "DUPLICATE_SCAN",
@@ -100,9 +89,95 @@ function FilterSelect<T extends string>({
   );
 }
 
-export function SuspiciousReportsPage() {
+function AlertRow({ alert, canEdit }: { alert: AlertItem; canEdit: boolean }) {
+  // A saved change applies to the alert as this list load returned it; a new load (Refresh, filter,
+  // page) brings new objects, so the server's answer wins again.
+  const [local, setLocal] = useState<{ from: AlertItem; row: AlertItem } | null>(null);
+  const row = local?.from === alert ? local.row : alert;
+  const setRow = (next: AlertItem) => setLocal({ from: alert, row: next });
+  return (
+    <tr className="border-b border-border last:border-0">
+      <td data-label="Alert" className="px-4 py-3 font-medium text-text">{row.title}</td>
+      <td data-label="Type" className="px-4 py-3 text-text-muted">{humanize(row.alert_type)}</td>
+      <td data-label="Severity" className="px-4 py-3">
+        <Badge value={row.severity} tones={SEVERITY_TONE} />
+      </td>
+      <td data-label="Status" className="px-4 py-3">
+        {canEdit ? <StatusSelect alert={row} onSaved={setRow} /> : <Badge value={row.status} tones={STATUS_TONE} />}
+      </td>
+      <td data-label="Raised" className="px-4 py-3 text-text">{formatDateTime(new Date(row.created_at))}</td>
+    </tr>
+  );
+}
+
+/**
+ * Open / Acknowledged / Resolved. The new status shows at once; if the server refuses, the old one comes
+ * back with the reason underneath. The row stays put even when it no longer matches the Status filter, so
+ * it doesn't vanish under the admin's cursor; Refresh re-applies the filter.
+ */
+function StatusSelect({ alert, onSaved }: { alert: AlertItem; onSaved: (alert: AlertItem) => void }) {
   const { authFetch } = useAuth();
-  const [status, setStatus] = useState<(typeof STATUSES)[number] | "">("OPEN");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const known = (ALERT_STATUSES as readonly string[]).includes(alert.status);
+
+  const change = async (next: AlertStatus) => {
+    if (next === alert.status || saving) return;
+    const before = alert;
+    onSaved({ ...alert, status: next });
+    setSaving(true);
+    setError(null);
+    try {
+      const saved = await updateAlertStatus(authFetch, alert.alert_id, next);
+      onSaved(saved?.alert_id === alert.alert_id ? saved : { ...before, status: next });
+    } catch (e) {
+      onSaved(before);
+      setError(statusChangeError(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <div className="flex items-center gap-1.5">
+        <select
+          value={alert.status}
+          disabled={saving}
+          aria-label={`Status of alert: ${alert.title}`}
+          onChange={(e) => change(e.target.value as AlertStatus)}
+          className={clsx(
+            "cursor-pointer rounded-md border border-transparent py-1 pl-2 pr-7 text-xs font-semibold",
+            "focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-wait disabled:opacity-70",
+            STATUS_TONE[alert.status] ?? "bg-surface-muted text-text",
+          )}
+        >
+          {!known && (
+            <option value={alert.status} disabled>
+              {humanize(alert.status)}
+            </option>
+          )}
+          {ALERT_STATUSES.map((s) => (
+            <option key={s} value={s} className="bg-surface text-text">
+              {humanize(s)}
+            </option>
+          ))}
+        </select>
+        {saving && <Loader2 className="h-3.5 w-3.5 animate-spin text-text-muted" aria-label="Saving" />}
+      </div>
+      {error && (
+        <p role="alert" className="max-w-[16rem] text-xs text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function SuspiciousReportsPage() {
+  const { authFetch, admin } = useAuth();
+  const canEdit = canTriageAlerts(admin);
+  const [status, setStatus] = useState<AlertStatus | "">("OPEN");
   const [severity, setSeverity] = useState<(typeof SEVERITIES)[number] | "">("");
   const [alertType, setAlertType] = useState<(typeof TYPES)[number] | "">("");
 
@@ -113,7 +188,7 @@ export function SuspiciousReportsPage() {
       if (severity) params.set("severity", severity);
       if (alertType) params.set("alert_type", alertType);
       if (after) params.set("cursor", after);
-      return authFetch<AlertListResponse>(`/admin/alerts?${params}`);
+      return listAlerts(authFetch, params);
     },
     [authFetch, status, severity, alertType],
   );
@@ -135,7 +210,7 @@ export function SuspiciousReportsPage() {
 
       <Card className="p-5">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <FilterSelect label="Status" value={status} options={STATUSES} onChange={setStatus} />
+          <FilterSelect label="Status" value={status} options={ALERT_STATUSES} onChange={setStatus} />
           <FilterSelect label="Severity" value={severity} options={SEVERITIES} onChange={setSeverity} />
           <FilterSelect label="Type" value={alertType} options={TYPES} onChange={setAlertType} />
         </div>
@@ -170,17 +245,7 @@ export function SuspiciousReportsPage() {
                 ))}
               {!loading &&
                 items.map((alert) => (
-                  <tr key={alert.alert_id} className="border-b border-border last:border-0">
-                    <td data-label="Alert" className="px-4 py-3 font-medium text-text">{alert.title}</td>
-                    <td data-label="Type" className="px-4 py-3 text-text-muted">{humanize(alert.alert_type)}</td>
-                    <td data-label="Severity" className="px-4 py-3">
-                      <Badge value={alert.severity} tones={SEVERITY_TONE} />
-                    </td>
-                    <td data-label="Status" className="px-4 py-3">
-                      <Badge value={alert.status} tones={STATUS_TONE} />
-                    </td>
-                    <td data-label="Raised" className="px-4 py-3 text-text">{formatDateTime(new Date(alert.created_at))}</td>
-                  </tr>
+                  <AlertRow key={alert.alert_id} alert={alert} canEdit={canEdit} />
                 ))}
             </tbody>
           </table>
